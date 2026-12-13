@@ -7,4 +7,13 @@ export const TOOLBAR_APP_ID = PACKAGE_NAME;
 export const TOOLBAR_APP_NAME = 'OG Inspector';
 export const PANEL_TITLE = 'Open Graph Inspector';
 
-export const OG_INSPECTOR_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 5H15V17H3ZM9 20H21V8H18M4 14L8 10L11 13L14 10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+// Inline SVG from assets/toolbar/icon-toolbar-dark.svg (parameterized with currentColor and --og-icon-accent).
+export const OG_INSPECTOR_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+	<path d="M1.25 4.25V2.75A1.5 1.5 0 0 1 2.75 1.25H4.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+	<path d="M15.75 1.25H17.25A1.5 1.5 0 0 1 18.75 2.75V4.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+	<path d="M1.25 15.75V17.25A1.5 1.5 0 0 0 2.75 18.75H4.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+	<path d="M15.75 18.75H17.25A1.5 1.5 0 0 0 18.75 17.25V15.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+	<rect x="4.25" y="4" width="11.5" height="8.25" rx="1.6" stroke="var(--og-icon-accent, currentColor)" stroke-width="1.5"/>
+	<path d="M4.9 10.6L8 7.5L10.3 9.5L12.6 6.9L15.1 9.8" stroke="var(--og-icon-accent, currentColor)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+	<rect x="3.75" y="14.75" width="9" height="1.65" rx="0.825" fill="currentColor"/>
+</svg>`;

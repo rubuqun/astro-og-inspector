@@ -47,7 +47,8 @@ const PANEL_STYLES = `
 		width: 23px;
 		height: 23px;
 		margin-right: 11px;
-		color: #c4a1ff;
+		color: #FFFFFF;
+		--og-icon-accent: #C4A1FF;
 		flex-shrink: 0;
 	}
 
