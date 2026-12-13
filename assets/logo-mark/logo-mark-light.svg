@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <clipPath id="og-ml2-clip">
+      <rect x="16.5" y="15.5" width="31" height="21" rx="4.2"/>
+    </clipPath>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="#FFFFFF"/>
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="15.25" stroke="#CBD5E1" stroke-width="1.5"/>
+  <path d="M10 19.5V14A4 4 0 0 1 14 10H19.5" stroke="#13151A" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44.5 10H50A4 4 0 0 1 54 14V19.5" stroke="#13151A" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M10 44.5V50A4 4 0 0 0 14 54H19.5" stroke="#13151A" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44.5 54H50A4 4 0 0 0 54 50V44.5" stroke="#13151A" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <g clip-path="url(#og-ml2-clip)">
+    <rect x="16.5" y="15.5" width="31" height="21" fill="#F5F3FF"/>
+    <path d="M16.5 32.5L26.5 25.2L32 29.5L39 22.2L47.5 31.2V36.5H16.5Z" fill="#C4B5FD"/>
+    <path d="M16.5 32.5L26.5 25.2L32 29.5L39 22.2L47.5 31.2" stroke="#4C1D95" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M22.5 19Q22.5 21.4 24.9 21.4Q22.5 21.4 22.5 23.8Q22.5 21.4 20.1 21.4Q22.5 21.4 22.5 19Z" fill="#6D28D9"/>
+  </g>
+  <rect x="16.5" y="15.5" width="31" height="21" rx="4.2" stroke="#6D28D9" stroke-width="2.6"/>
+  <rect x="16.5" y="41.5" width="23" height="3.2" rx="1.6" fill="#13151A"/>
+  <rect x="16.5" y="47.5" width="14.5" height="2.4" rx="1.2" fill="#6D28D9"/>
+</svg>
