@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <clipPath id="og-mm2-clip">
+      <rect x="16.5" y="15.5" width="31" height="21" rx="4.2"/>
+    </clipPath>
+  </defs>
+  <path d="M10 19.5V14A4 4 0 0 1 14 10H19.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44.5 10H50A4 4 0 0 1 54 14V19.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M10 44.5V50A4 4 0 0 0 14 54H19.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44.5 54H50A4 4 0 0 0 54 50V44.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <g clip-path="url(#og-mm2-clip)">
+    <path d="M16.5 32.5L26.5 25.2L32 29.5L39 22.2L47.5 31.2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M22.5 19Q22.5 21.4 24.9 21.4Q22.5 21.4 22.5 23.8Q22.5 21.4 20.1 21.4Q22.5 21.4 22.5 19Z" fill="currentColor"/>
+  </g>
+  <rect x="16.5" y="15.5" width="31" height="21" rx="4.2" stroke="currentColor" stroke-width="2.6"/>
+  <rect x="16.5" y="41.5" width="23" height="3.2" rx="1.6" fill="currentColor"/>
+  <rect x="16.5" y="47.5" width="14.5" height="2.2" rx="1.1" fill="currentColor"/>
+</svg>
