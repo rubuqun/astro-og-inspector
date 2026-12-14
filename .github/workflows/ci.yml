@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Node.js ${{ matrix.node-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24, 26]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      # `npm ci` triggers the `prepare` lifecycle script (`npm run build`), so no separate build step is needed.
+      - name: Install dependencies and build
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Check Prettier formatting
+        run: npm run format:check
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Verify build output
+        run: |
+          for file in \
+            dist/index.js \
+            dist/index.d.ts \
+            dist/toolbar.js \
+            dist/toolbar.d.ts \
+            dist/constants.js \
+            dist/constants.d.ts
+          do
+            test -s "$file" || { echo "Missing or empty build artifact: $file" >&2; exit 1; }
+          done
+
+      - name: Verify distributable package
+        run: |
+          pack_output="$(npm pack --dry-run --ignore-scripts --loglevel=notice 2>&1)"
+          printf '%s\n' "$pack_output"
+          for file in \
+            dist/index.js \
+            dist/index.d.ts \
+            dist/toolbar.js \
+            dist/toolbar.d.ts \
+            dist/constants.js \
+            dist/constants.d.ts
+          do
+            grep -Fq " $file" <<< "$pack_output" || { echo "Missing from package tarball: $file" >&2; exit 1; }
+          done
