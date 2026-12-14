@@ -1,0 +1,6 @@
+dist/
+coverage/
+node_modules/
+.astro/
+package-lock.json
+assets/

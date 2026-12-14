@@ -249,7 +249,9 @@ export default defineToolbarApp({
 		const handleOutsideClick = (event: MouseEvent): void => {
 			const clickedInsideToolbar = event
 				.composedPath()
-				.some((node) => node instanceof Element && node.tagName.toLowerCase() === 'astro-dev-toolbar');
+				.some(
+					(node) => node instanceof Element && node.tagName.toLowerCase() === 'astro-dev-toolbar',
+				);
 
 			if (!clickedInsideToolbar) {
 				app.toggleState({ state: false });
