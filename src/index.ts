@@ -1,10 +1,5 @@
 import type { AstroIntegration } from 'astro';
-import {
-	OG_INSPECTOR_ICON,
-	PACKAGE_NAME,
-	TOOLBAR_APP_ID,
-	TOOLBAR_APP_NAME,
-} from './constants.js';
+import { OG_INSPECTOR_ICON, PACKAGE_NAME, TOOLBAR_APP_ID, TOOLBAR_APP_NAME } from './constants.js';
 
 export default function astroOgInspector(): AstroIntegration {
 	return {
