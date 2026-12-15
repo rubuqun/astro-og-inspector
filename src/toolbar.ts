@@ -1,175 +1,17 @@
 import type { DevToolbarMetadata, DevToolbarPlacement } from 'astro';
 import { defineToolbarApp } from 'astro/toolbar';
-import { OG_INSPECTOR_ICON, PACKAGE_VERSION, PANEL_TITLE } from './constants.js';
+import { site } from 'astro:config/client';
+import { loadImages } from './image-loader.js';
+import { readPageMetadata } from './page-metadata.js';
+import { createPanel, type ImageItem } from './panel.js';
+import { PANEL_STYLES } from './panel-styles.js';
+import { describeImageSource } from './url-utils.js';
 
 const VALID_PLACEMENTS = new Set<DevToolbarPlacement>([
 	'bottom-left',
 	'bottom-center',
 	'bottom-right',
 ]);
-
-const PANEL_STYLES = `
-	astro-dev-toolbar-window {
-		width: min(640px, calc(100% - 32px));
-		max-width: calc(100vw - 32px);
-		box-sizing: border-box;
-		overflow-x: hidden;
-		background: #13151a;
-		border-radius: 12px;
-		padding: 20px 24px;
-		color: #b8bfce;
-		color-scheme: dark;
-		font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-	}
-
-	.og-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 16px;
-		width: 100%;
-		min-width: 0;
-		min-height: 23px;
-		box-sizing: border-box;
-	}
-
-	.og-title-group {
-		display: flex;
-		align-items: center;
-		min-width: 0;
-		flex-shrink: 0;
-	}
-
-	.og-icon {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 23px;
-		height: 23px;
-		margin-right: 11px;
-		color: #FFFFFF;
-		--og-icon-accent: #C4A1FF;
-		flex-shrink: 0;
-	}
-
-	.og-icon svg {
-		width: 23px;
-		height: 23px;
-		display: block;
-	}
-
-	.og-title {
-		margin: 0;
-		color: #f6f7fb;
-		font-size: 18px;
-		font-weight: 600;
-		line-height: 1.2;
-		letter-spacing: 0;
-		white-space: nowrap;
-	}
-
-	.og-version {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		height: 21px;
-		margin-left: 14px;
-		padding: 0 7px;
-		border-radius: 6px;
-		background: #2b2f3a;
-		color: #b8bfce;
-		font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-		font-size: 12px;
-		font-weight: 500;
-		line-height: 1.2;
-		white-space: nowrap;
-		flex-shrink: 0;
-	}
-
-	.og-page-url {
-		display: block;
-		min-width: 0;
-		max-width: 100%;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		color: #b8bfce;
-		font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-		font-size: 13px;
-		font-weight: 400;
-		line-height: 1.2;
-	}
-
-	@media (max-width: 560px) {
-		astro-dev-toolbar-window {
-			padding: 16px;
-		}
-
-		.og-header {
-			flex-direction: column;
-			align-items: stretch;
-			justify-content: flex-start;
-			gap: 8px;
-		}
-
-		.og-title-group {
-			flex-wrap: wrap;
-			column-gap: 10px;
-			row-gap: 6px;
-			flex-shrink: 1;
-		}
-
-		.og-icon {
-			margin-right: 0;
-		}
-
-		.og-title {
-			max-width: 100%;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			font-size: 16px;
-		}
-
-		.og-version {
-			margin-left: 0;
-		}
-
-		.og-page-url {
-			width: 100%;
-			font-size: 12px;
-		}
-	}
-
-	@media (max-width: 360px) {
-		astro-dev-toolbar-window {
-			padding: 14px;
-		}
-
-		.og-title-group {
-			column-gap: 8px;
-		}
-
-		.og-icon {
-			width: 20px;
-			height: 20px;
-		}
-
-		.og-icon svg {
-			width: 20px;
-			height: 20px;
-		}
-
-		.og-title {
-			font-size: 15px;
-		}
-
-		.og-version {
-			height: 19px;
-			padding: 0 6px;
-			font-size: 11px;
-		}
-	}
-`;
 
 function isPlacement(value: string | null | undefined): value is DevToolbarPlacement {
 	return typeof value === 'string' && VALID_PLACEMENTS.has(value as DevToolbarPlacement);
@@ -197,54 +39,87 @@ function getInitialToolbarPlacement(): DevToolbarPlacement | undefined {
 	return isPlacement(configuredPlacement) ? configuredPlacement : undefined;
 }
 
+// Coalesces overlapping Astro navigation events and <head> mutations into one refresh.
+const REFRESH_DEBOUNCE_MS = 100;
+
 export default defineToolbarApp({
 	init(canvas, app) {
 		const styleElement = document.createElement('style');
 		styleElement.textContent = PANEL_STYLES;
 
-		const windowElement = document.createElement('astro-dev-toolbar-window');
-		windowElement.setAttribute('role', 'region');
-		windowElement.setAttribute('aria-labelledby', 'og-inspector-title');
+		const panel = createPanel();
+		const windowElement = panel.element;
 
 		const initialPlacement = getInitialToolbarPlacement();
 		if (initialPlacement) {
 			windowElement.placement = initialPlacement;
 		}
 
-		const headerElement = document.createElement('header');
-		headerElement.className = 'og-header';
-
-		const titleGroupElement = document.createElement('div');
-		titleGroupElement.className = 'og-title-group';
-
-		const iconElement = document.createElement('span');
-		iconElement.className = 'og-icon';
-		iconElement.setAttribute('aria-hidden', 'true');
-		iconElement.innerHTML = OG_INSPECTOR_ICON;
-
-		const titleElement = document.createElement('h1');
-		titleElement.id = 'og-inspector-title';
-		titleElement.className = 'og-title';
-		titleElement.textContent = PANEL_TITLE;
-
-		const versionElement = document.createElement('span');
-		versionElement.className = 'og-version';
-		versionElement.textContent = `v${PACKAGE_VERSION}`;
-
-		titleGroupElement.append(iconElement, titleElement, versionElement);
-
-		const pageUrlElement = document.createElement('span');
-		pageUrlElement.className = 'og-page-url';
-
-		const updatePageUrl = (): void => {
-			pageUrlElement.textContent = window.location.href;
-			pageUrlElement.title = window.location.href;
-		};
-		updatePageUrl();
-
-		headerElement.append(titleGroupElement, pageUrlElement);
-		windowElement.append(headerElement);
 		canvas.append(styleElement, windowElement);
+
+		let isOpen = false;
+		let imagesSignature = '';
+		let refreshTimer: number | undefined;
+		// Only image requests are cancellable; the listeners below live as long as the app.
+		let imageLoadController: AbortController | null = null;
+
+		panel.setPageUrl(window.location.href);
+		panel.setSiteConfigured(Boolean(site));
+
+		const refresh = (force: boolean): void => {
+			window.clearTimeout(refreshTimer);
+
+			const pageUrl = window.location.href;
+			const baseUri = document.baseURI;
+			const metadata = readPageMetadata(document.head);
+
+			panel.setPageUrl(pageUrl);
+			panel.setSiteConfigured(Boolean(site));
+			panel.setTags(metadata.tags);
+
+			const presentFormats = new Set(metadata.tags.map((tag) => tag.format));
+			const items: ImageItem[] = metadata.images.map((image) => ({
+				id: image.id,
+				format: image.format,
+				rootName: image.rootName,
+				rawUrl: image.url,
+				source: describeImageSource(image.url, baseUri, pageUrl),
+			}));
+
+			// Unchanged image declarations keep their loaded thumbnails and trigger no requests.
+			const signature = JSON.stringify(
+				items.map((item) => [item.id, item.format, item.rootName, item.rawUrl, item.source.href]),
+			);
+			if (!force && signature === imagesSignature) {
+				panel.setFormatPresence(presentFormats);
+				return;
+			}
+			imagesSignature = signature;
+
+			imageLoadController?.abort();
+			const controller = new AbortController();
+			imageLoadController = controller;
+
+			panel.setImages(items, presentFormats);
+			loadImages(
+				items.flatMap((item) =>
+					item.source.href ? [{ id: item.id, href: item.source.href }] : [],
+				),
+				(id, state) => panel.setImageState(id, state),
+				controller.signal,
+			);
+		};
+
+		const scheduleRefresh = (): void => {
+			if (!isOpen) {
+				// Closed panels do no work; the next open reads fresh data anyway.
+				return;
+			}
+			window.clearTimeout(refreshTimer);
+			refreshTimer = window.setTimeout(() => refresh(false), REFRESH_DEBOUNCE_MS);
+		};
+
+		const headObserver = new MutationObserver(scheduleRefresh);
 
 		const handleOutsideClick = (event: MouseEvent): void => {
 			const clickedInsideToolbar = event
@@ -259,10 +134,25 @@ export default defineToolbarApp({
 		};
 
 		app.onToggled(({ state }) => {
+			if (state === isOpen) {
+				return;
+			}
+			isOpen = state;
+
 			if (state) {
-				updatePageUrl();
+				refresh(true);
+				headObserver.observe(document.head, {
+					childList: true,
+					subtree: true,
+					attributes: true,
+					attributeFilter: ['content', 'property', 'name'],
+				});
 				document.addEventListener('click', handleOutsideClick, true);
 			} else {
+				headObserver.disconnect();
+				window.clearTimeout(refreshTimer);
+				imageLoadController?.abort();
+				imageLoadController = null;
 				document.removeEventListener('click', handleOutsideClick, true);
 			}
 		});
@@ -271,6 +161,7 @@ export default defineToolbarApp({
 			windowElement.placement = placement;
 		});
 
-		document.addEventListener('astro:after-swap', updatePageUrl);
+		document.addEventListener('astro:after-swap', scheduleRefresh);
+		document.addEventListener('astro:page-load', scheduleRefresh);
 	},
 });

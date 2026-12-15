@@ -17,3 +17,12 @@ export const OG_INSPECTOR_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width=
 	<path d="M4.9 10.6L8 7.5L10.3 9.5L12.6 6.9L15.1 9.8" stroke="var(--og-icon-accent, currentColor)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
 	<rect x="3.75" y="14.75" width="9" height="1.65" rx="0.825" fill="currentColor"/>
 </svg>`;
+
+export const SITE_NOT_SET_MESSAGE = 'The site option is not set in astro.config.mjs.';
+export const LOCALHOST_URL_MESSAGE = 'This URL points to localhost.';
+export const LOCAL_NETWORK_URL_MESSAGE = 'This URL points to a local network address.';
+
+export const FORMAT_LABELS = {
+	og: 'Open Graph',
+	twitter: 'X / Twitter',
+} as const;
