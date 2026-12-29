@@ -7,7 +7,17 @@ import {
 	PANEL_TITLE,
 	SITE_NOT_SET_MESSAGE,
 } from './constants.js';
-import { BOOK_ICON, CODE_ICON, COPY_ICON, GRID_ICON, HEART_ICON, IMAGE_ICON } from './icons.js';
+import {
+	BOOK_ICON,
+	CODE_ICON,
+	COPY_ICON,
+	GRID_ICON,
+	HEART_ICON,
+	IMAGE_ICON,
+	INFO_ICON,
+	WARNING_ICON,
+	errorIcon,
+} from './icons.js';
 import type { ImageLoadState } from './image-loader.js';
 import type { MetadataFormat, MetadataTag } from './page-metadata.js';
 import { classifyLocalUrl, type ImageSource } from './url-utils.js';
@@ -32,6 +42,8 @@ export interface Panel {
 	setImageState(id: number, state: ImageLoadState): void;
 	/** Registers the handler for the Images button; it receives the button for focus restoration. */
 	onImagesClick(handler: (button: HTMLButtonElement) => void): void;
+	/** Registers the handler for the Social Cards button; it receives the button for focus restoration. */
+	onSocialCardsClick(handler: (button: HTMLButtonElement) => void): void;
 }
 
 interface CellRefs {
@@ -106,12 +118,13 @@ export function createPanel(): Panel {
 
 	const urlGroupElement = createElement('div', 'og-url-group');
 	const pageUrlElement = createElement('span', 'og-page-url');
-	const siteInfoElement = createElement('button', 'og-badge', 'i');
+	const siteInfoElement = createElement('button', 'og-badge');
 	siteInfoElement.type = 'button';
 	siteInfoElement.dataset['kind'] = 'info';
 	siteInfoElement.dataset['tooltip'] = SITE_NOT_SET_MESSAGE;
 	siteInfoElement.setAttribute('aria-label', SITE_NOT_SET_MESSAGE);
 	siteInfoElement.hidden = true;
+	siteInfoElement.innerHTML = INFO_ICON;
 	urlGroupElement.append(pageUrlElement, siteInfoElement);
 	headerElement.append(titleGroupElement, urlGroupElement);
 
@@ -151,7 +164,9 @@ export function createPanel(): Panel {
 	footerElement.append(countElement, actionsElement);
 
 	let imagesClickHandler: ((button: HTMLButtonElement) => void) | null = null;
+	let socialCardsClickHandler: ((button: HTMLButtonElement) => void) | null = null;
 	imagesButton.addEventListener('click', () => imagesClickHandler?.(imagesButton));
+	socialCardsButton.addEventListener('click', () => socialCardsClickHandler?.(socialCardsButton));
 
 	const tooltipElement = createElement('div', 'og-tooltip');
 	tooltipElement.id = TOOLTIP_ID;
@@ -311,13 +326,14 @@ export function createPanel(): Panel {
 		const localKind = classifyLocalUrl(tag.value);
 		if (localKind) {
 			const message = localKind === 'localhost' ? LOCALHOST_URL_MESSAGE : LOCAL_NETWORK_URL_MESSAGE;
-			const warning = createElement('span', 'og-badge', '!');
+			const warning = createElement('span', 'og-badge');
 			warning.dataset['kind'] = 'warning';
 			warning.dataset['tooltip'] = message;
 			warning.dataset['focusKey'] = `${tag.index}:warning`;
 			warning.tabIndex = 0;
 			warning.setAttribute('role', 'img');
 			warning.setAttribute('aria-label', `${message} (${tag.name})`);
+			warning.innerHTML = WARNING_ICON;
 			valueElement.append(warning);
 		}
 
@@ -494,7 +510,7 @@ export function createPanel(): Panel {
 
 	const markFailed = (refs: CellRefs): void => {
 		refs.thumb.dataset['state'] = 'failed';
-		refs.thumb.replaceChildren('!');
+		refs.thumb.innerHTML = errorIcon(22);
 		refs.detail.textContent = 'Failed to load';
 		refs.detail.toggleAttribute('data-failed', true);
 	};
@@ -591,6 +607,9 @@ export function createPanel(): Panel {
 		setImageState,
 		onImagesClick: (handler) => {
 			imagesClickHandler = handler;
+		},
+		onSocialCardsClick: (handler) => {
+			socialCardsClickHandler = handler;
 		},
 	};
 }

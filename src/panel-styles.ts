@@ -301,9 +301,8 @@ const BODY_STYLES = `
 	}
 
 	.og-thumb[data-state="failed"] {
-		background: #3a3326;
-		color: #ffcb6b;
-		font-weight: 700;
+		background: #303442;
+		color: #ff7e8d;
 	}
 
 	.og-thumb-image {
@@ -452,23 +451,18 @@ const BODY_STYLES = `
 		margin: 0 0 -3px 8px;
 		padding: 0;
 		border: 0;
-		border-radius: 50%;
-		font-family: inherit;
-		font-size: 12px;
-		font-weight: 700;
-		line-height: 1;
+		border-radius: 3px;
+		background: none;
 		cursor: default;
 	}
 
-	.og-badge[data-kind="warning"] {
-		background: #ffcb6b;
-		color: #20190c;
+	.og-badge svg {
+		display: block;
+		flex-shrink: 0;
 	}
 
 	.og-badge[data-kind="info"] {
 		margin: 0;
-		background: #85c4ff;
-		color: #0d1f33;
 		flex-shrink: 0;
 	}
 
