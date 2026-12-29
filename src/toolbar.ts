@@ -1,14 +1,16 @@
 import type { DevToolbarMetadata, DevToolbarPlacement } from 'astro';
 import { defineToolbarApp } from 'astro/toolbar';
-import { site } from 'astro:config/client';
+import { base, site } from 'astro:config/client';
 import { createFileInfoClient, type PublicFileInfo } from './file-info.js';
 import { createImageOverview, type OverviewModel } from './image-overview.js';
 import { loadImages, type ImageLoadState } from './image-loader.js';
 import { OVERVIEW_STYLES } from './overview-styles.js';
 import { resourceKey, type ResourceFileInfo } from './overview-model.js';
-import { readPageMetadata } from './page-metadata.js';
+import { readPageMetadata, type MetadataTag } from './page-metadata.js';
 import { createPanel, type ImageItem } from './panel.js';
 import { PANEL_STYLES } from './panel-styles.js';
+import { createSocialCardsDialog, type SocialCardsModel } from './social-cards.js';
+import { SOCIAL_CARDS_STYLES } from './social-cards-styles.js';
 import { describeImageSource } from './url-utils.js';
 
 const VALID_PLACEMENTS = new Set<DevToolbarPlacement>([
@@ -50,7 +52,7 @@ const MAX_CACHED_RESOURCE_SIZES = 500;
 export default defineToolbarApp({
 	init(canvas, app, server) {
 		const styleElement = document.createElement('style');
-		styleElement.textContent = PANEL_STYLES + OVERVIEW_STYLES;
+		styleElement.textContent = PANEL_STYLES + OVERVIEW_STYLES + SOCIAL_CARDS_STYLES;
 
 		const panel = createPanel();
 		const windowElement = panel.element;
@@ -67,7 +69,8 @@ export default defineToolbarApp({
 		// Only image requests are cancellable; the listeners below live as long as the app.
 		let imageLoadController: AbortController | null = null;
 
-		// Shared by the Inspector thumbnails and the Image Overview.
+		// Shared by the Inspector thumbnails, Image Overview, and Social Cards Preview.
+		let currentTags: readonly MetadataTag[] = [];
 		let currentItems: readonly ImageItem[] = [];
 		const imageStates = new Map<number, ImageLoadState>();
 		// Browser-reported sizes survive reopening because cached images produce no new entries.
@@ -76,7 +79,7 @@ export default defineToolbarApp({
 		const publicFileInfo = new Map<string, PublicFileInfo>();
 		let fileInfoController: AbortController | null = null;
 		let fileInfoPending = false;
-		let overviewUpdateQueued = false;
+		let dialogsUpdateQueued = false;
 
 		const overview = createImageOverview({
 			fallbackFocus: windowElement,
@@ -87,7 +90,11 @@ export default defineToolbarApp({
 			},
 		});
 
-		canvas.append(styleElement, windowElement, overview.element);
+		const socialCards = createSocialCardsDialog({
+			fallbackFocus: windowElement,
+		});
+
+		canvas.append(styleElement, windowElement, overview.element, socialCards.element);
 
 		const buildOverviewModel = (): OverviewModel => {
 			const fileInfo = new Map<string, ResourceFileInfo>();
@@ -115,21 +122,37 @@ export default defineToolbarApp({
 			};
 		};
 
+		const buildSocialCardsModel = (): SocialCardsModel => ({
+			pageUrl: window.location.href,
+			configuredSite: site,
+			configuredBase: base,
+			tags: currentTags,
+			images: currentItems,
+			states: imageStates,
+		});
+
 		const updateOverview = (): void => {
 			if (overview.isOpen()) {
 				overview.update(buildOverviewModel());
 			}
 		};
 
+		const updateSocialCards = (): void => {
+			if (socialCards.isOpen()) {
+				socialCards.update(buildSocialCardsModel());
+			}
+		};
+
 		// Image results can arrive in bursts; one render per microtask is enough.
-		const scheduleOverviewUpdate = (): void => {
-			if (overviewUpdateQueued) {
+		const scheduleDialogsUpdate = (): void => {
+			if (dialogsUpdateQueued) {
 				return;
 			}
-			overviewUpdateQueued = true;
+			dialogsUpdateQueued = true;
 			queueMicrotask(() => {
-				overviewUpdateQueued = false;
+				dialogsUpdateQueued = false;
 				updateOverview();
+				updateSocialCards();
 			});
 		};
 
@@ -181,9 +204,19 @@ export default defineToolbarApp({
 			if (!isOpen) {
 				return;
 			}
+			socialCards.close({ restoreFocus: false });
 			overview.open(button);
 			requestFileInfo();
 			updateOverview();
+		});
+
+		panel.onSocialCardsClick((button) => {
+			if (!isOpen) {
+				return;
+			}
+			overview.close({ restoreFocus: false });
+			socialCards.open(button);
+			updateSocialCards();
 		});
 
 		const refresh = (force: boolean): void => {
@@ -192,6 +225,7 @@ export default defineToolbarApp({
 			const pageUrl = window.location.href;
 			const baseUri = document.baseURI;
 			const metadata = readPageMetadata(document.head);
+			currentTags = metadata.tags;
 
 			panel.setPageUrl(pageUrl);
 			panel.setSiteConfigured(Boolean(site));
@@ -227,7 +261,7 @@ export default defineToolbarApp({
 					(id, state) => {
 						imageStates.set(id, state);
 						panel.setImageState(id, state);
-						scheduleOverviewUpdate();
+						scheduleDialogsUpdate();
 					},
 					controller.signal,
 					(key, bytes) => {
@@ -238,18 +272,19 @@ export default defineToolbarApp({
 							}
 						}
 						resourceSizes.set(resourceKey(key), bytes);
-						scheduleOverviewUpdate();
+						scheduleDialogsUpdate();
 					},
 				);
 			} else {
 				panel.setFormatPresence(presentFormats);
 			}
 
-			// The open dialog follows navigation and development updates.
+			// Open dialogs follow navigation and development updates.
 			if (overview.isOpen()) {
 				requestFileInfo();
 				updateOverview();
 			}
+			updateSocialCards();
 		};
 
 		const scheduleRefresh = (): void => {
@@ -278,9 +313,11 @@ export default defineToolbarApp({
 			}
 			observeHead();
 			overview.ensureModal();
+			socialCards.ensureModal();
 			queueMicrotask(() => {
 				if (isOpen) {
 					overview.ensureModal();
+					socialCards.ensureModal();
 				}
 			});
 			scheduleRefresh();
@@ -310,6 +347,7 @@ export default defineToolbarApp({
 				document.addEventListener('click', handleOutsideClick, true);
 			} else {
 				overview.close({ restoreFocus: false });
+				socialCards.close({ restoreFocus: false });
 				headObserver.disconnect();
 				window.clearTimeout(refreshTimer);
 				imageLoadController?.abort();

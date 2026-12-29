@@ -1,6 +1,7 @@
 import { getImageBadgeColor } from './badge-palette.js';
-import { CLOSE_ICON } from './icons.js';
+import { errorIcon } from './icons.js';
 import type { ImageLoadState } from './image-loader.js';
+import { createModalDialog } from './modal-dialog.js';
 import {
 	buildEntries,
 	describeUrlForDisplay,
@@ -46,8 +47,6 @@ interface CardRefs {
 	signature: string;
 	element: HTMLImageElement | null;
 }
-
-const ESCAPE_KEYUP_GUARD_MS = 1000;
 
 function createElement<Tag extends keyof HTMLElementTagNameMap>(
 	tag: Tag,
@@ -125,17 +124,6 @@ export function createImageOverview(options: {
 	onClose: () => void;
 	fallbackFocus?: HTMLElement;
 }): ImageOverview {
-	const dialog = createElement('dialog', 'og-overview');
-	dialog.setAttribute('aria-labelledby', 'og-overview-title');
-
-	const panel = createElement('div', 'og-ov-panel');
-
-	const closeButton = createElement('button', 'og-ov-close');
-	closeButton.type = 'button';
-	closeButton.setAttribute('aria-label', 'Close Image Overview');
-	closeButton.title = 'Close';
-	closeButton.innerHTML = CLOSE_ICON;
-
 	const header = createElement('header', 'og-ov-header');
 	const titleGroup = createElement('div', 'og-ov-title-group');
 	const title = createElement('h2', 'og-ov-title', 'Image Overview');
@@ -157,138 +145,17 @@ export function createImageOverview(options: {
 	const emptyElement = createElement('p', 'og-ov-empty', 'No image declarations found');
 	body.append(grid, emptyElement);
 
-	panel.append(closeButton, header, body);
-	dialog.append(panel);
-
-	// Lifecycle.
-	let trigger: HTMLElement | null = null;
-	let restoreFocusOnClose = true;
-	let restoringModal = false;
-	let escapeGuardCleanup: (() => void) | null = null;
-
-	const isModal = (): boolean => {
-		if (!dialog.open || !dialog.isConnected) {
-			return false;
-		}
-		try {
-			return dialog.matches(':modal');
-		} catch {
-			return true;
-		}
-	};
-
-	const ensureModal = (): void => {
-		if (!dialog.open || !dialog.isConnected || isModal()) {
-			return;
-		}
-		// Astro's ClientRouter temporarily detaches `<astro-dev-toolbar>` when swapping `<body>`,
-		// which strips top-layer modality while keeping the `open` attribute. Remove `open`
-		// directly (without `close()`, so no stale `close` event is queued) and re-enter top layer.
-		const scrollTop = body.scrollTop;
-		restoringModal = true;
-		try {
-			dialog.removeAttribute('open');
-			dialog.showModal();
-		} finally {
-			restoringModal = false;
-		}
-		body.scrollTop = scrollTop;
-		closeButton.focus({ preventScroll: true });
-	};
-
-	const restoreTriggerFocus = (target: HTMLElement | null): void => {
-		if (target && target.isConnected && !(target instanceof HTMLButtonElement && target.disabled)) {
-			target.focus();
-			return;
-		}
-		// If all metadata disappeared while open, the Images button is disabled; move focus to an
-		// enabled sibling action in the Inspector footer, or to the Inspector window itself.
-		const siblingAction =
-			target?.parentElement?.querySelector<HTMLElement>('button:not(:disabled):not([hidden])') ??
-			options.fallbackFocus?.querySelector<HTMLElement>('button:not(:disabled):not([hidden])');
-		if (siblingAction) {
-			siblingAction.focus();
-			return;
-		}
-		if (options.fallbackFocus?.isConnected) {
-			if (options.fallbackFocus.tabIndex < 0) {
-				options.fallbackFocus.tabIndex = -1;
-			}
-			options.fallbackFocus.focus();
-		}
-	};
-
-	// Astro closes the active toolbar app on a document-level `keyup` of Escape. The dialog closes
-	// on `keydown`, so that keyup would otherwise reach Astro and close the Inspector as well.
-	const swallowNextEscapeKeyup = (): void => {
-		escapeGuardCleanup?.();
-		const guard = (event: KeyboardEvent): void => {
-			if (event.key === 'Escape') {
-				event.stopImmediatePropagation();
-				escapeGuardCleanup?.();
-			}
-		};
-		const timer = window.setTimeout(() => escapeGuardCleanup?.(), ESCAPE_KEYUP_GUARD_MS);
-		escapeGuardCleanup = () => {
-			document.removeEventListener('keyup', guard, true);
-			window.clearTimeout(timer);
-			escapeGuardCleanup = null;
-		};
-		document.addEventListener('keyup', guard, true);
-	};
-
-	const close = (closeOptions: { restoreFocus?: boolean } = {}): void => {
-		if (!dialog.open) {
-			return;
-		}
-		restoreFocusOnClose = closeOptions.restoreFocus ?? true;
-		dialog.close();
-	};
-
-	dialog.addEventListener('close', () => {
-		if (restoringModal) {
-			return;
-		}
-		const previousTrigger = trigger;
-		const shouldRestoreFocus = restoreFocusOnClose;
-		trigger = null;
-		restoreFocusOnClose = true;
-		if (shouldRestoreFocus) {
-			restoreTriggerFocus(previousTrigger);
-		}
-		options.onClose();
+	const modal = createModalDialog({
+		dialogClassName: 'og-overview',
+		panelClassName: 'og-ov-panel',
+		closeButtonClassName: 'og-ov-close',
+		closeLabel: 'Close Image Overview',
+		titleId: 'og-overview-title',
+		scrollContainer: body,
+		fallbackFocus: options.fallbackFocus,
+		onClose: options.onClose,
 	});
-
-	dialog.addEventListener('keydown', (event) => {
-		if (event.key === 'Escape') {
-			event.preventDefault();
-			event.stopPropagation();
-			swallowNextEscapeKeyup();
-			close();
-		}
-	});
-
-	// Fallback for close requests that do not come from the keyboard handler above.
-	dialog.addEventListener('cancel', (event) => {
-		event.preventDefault();
-		swallowNextEscapeKeyup();
-		close();
-	});
-
-	closeButton.addEventListener('click', () => close());
-
-	// Dismiss only when the press and the release both happen on the dimmed backdrop,
-	// so selecting text and releasing outside the panel does not close the dialog.
-	let pressStartedOnBackdrop = false;
-	dialog.addEventListener('pointerdown', (event) => {
-		pressStartedOnBackdrop = event.target === dialog;
-	});
-	dialog.addEventListener('click', (event) => {
-		if (event.target === dialog && pressStartedOnBackdrop) {
-			close();
-		}
-		pressStartedOnBackdrop = false;
-	});
+	modal.panel.append(header, body);
 
 	// Rendering.
 	let cards = new Map<number, CardRefs>();
@@ -364,8 +231,9 @@ export function createImageOverview(options: {
 
 		if (entry.status === 'failed') {
 			const error = createElement('div', 'og-ov-error');
-			const icon = createElement('span', 'og-ov-error-icon', '!');
+			const icon = createElement('span', 'og-ov-error-icon');
 			icon.setAttribute('aria-hidden', 'true');
+			icon.innerHTML = errorIcon(32);
 			const message =
 				entry.failure === 'invalid'
 					? 'Invalid image URL'
@@ -446,7 +314,7 @@ export function createImageOverview(options: {
 	};
 
 	const update = (model: OverviewModel): void => {
-		ensureModal();
+		modal.ensureModal();
 		pageUrlElement.textContent = model.pageUrl;
 		pageUrlElement.title = model.pageUrl;
 
@@ -477,19 +345,11 @@ export function createImageOverview(options: {
 	};
 
 	return {
-		element: dialog,
-		isOpen: () => dialog.open,
-		open(nextTrigger) {
-			if (dialog.open) {
-				ensureModal();
-				return;
-			}
-			trigger = nextTrigger;
-			dialog.showModal();
-			closeButton.focus();
-		},
-		ensureModal,
-		close,
+		element: modal.dialog,
+		isOpen: modal.isOpen,
+		open: modal.open,
+		ensureModal: modal.ensureModal,
+		close: modal.close,
 		update,
 	};
 }

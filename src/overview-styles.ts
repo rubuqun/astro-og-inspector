@@ -274,11 +274,7 @@ export const OVERVIEW_STYLES = `
 		justify-content: center;
 		width: 32px;
 		height: 32px;
-		border-radius: 50%;
-		background: #4a3a1f;
-		font-size: 18px;
-		font-weight: 700;
-		line-height: 1;
+		color: #ff7e8d;
 	}
 
 	.og-ov-url {

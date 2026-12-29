@@ -19,6 +19,8 @@ export const OG_INSPECTOR_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width=
 </svg>`;
 
 export const SITE_NOT_SET_MESSAGE = 'The site option is not set in astro.config.mjs.';
+export const SOCIAL_CARDS_MISSING_SITE_MESSAGE =
+	'Set site in astro.config.mjs to preview production URLs. Until then, cards use the current page URL (Astro.url).';
 export const LOCALHOST_URL_MESSAGE = 'This URL points to localhost.';
 export const LOCAL_NETWORK_URL_MESSAGE = 'This URL points to a local network address.';
 
