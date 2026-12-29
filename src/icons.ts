@@ -30,3 +30,5 @@ export const CODE_ICON = svg(
 	22,
 	'<path d="M7.5 6.5L3 10l4.5 3.5M12.5 6.5L17 10l-4.5 3.5M11 4.5l-2 11"/>',
 );
+
+export const CLOSE_ICON = svg(16, '<path d="M5 5l10 10M15 5L5 15"/>');

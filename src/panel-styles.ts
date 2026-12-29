@@ -166,7 +166,7 @@ export const HEADER_STYLES = `
 	}
 `;
 
-const MONO_FONT =
+export const MONO_FONT =
 	'"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace';
 
 const BODY_STYLES = `

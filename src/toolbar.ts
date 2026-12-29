@@ -1,7 +1,11 @@
 import type { DevToolbarMetadata, DevToolbarPlacement } from 'astro';
 import { defineToolbarApp } from 'astro/toolbar';
 import { site } from 'astro:config/client';
-import { loadImages } from './image-loader.js';
+import { createFileInfoClient, type PublicFileInfo } from './file-info.js';
+import { createImageOverview, type OverviewModel } from './image-overview.js';
+import { loadImages, type ImageLoadState } from './image-loader.js';
+import { OVERVIEW_STYLES } from './overview-styles.js';
+import { resourceKey, type ResourceFileInfo } from './overview-model.js';
 import { readPageMetadata } from './page-metadata.js';
 import { createPanel, type ImageItem } from './panel.js';
 import { PANEL_STYLES } from './panel-styles.js';
@@ -41,21 +45,21 @@ function getInitialToolbarPlacement(): DevToolbarPlacement | undefined {
 
 // Coalesces overlapping Astro navigation events and <head> mutations into one refresh.
 const REFRESH_DEBOUNCE_MS = 100;
+const MAX_CACHED_RESOURCE_SIZES = 500;
 
 export default defineToolbarApp({
-	init(canvas, app) {
+	init(canvas, app, server) {
 		const styleElement = document.createElement('style');
-		styleElement.textContent = PANEL_STYLES;
+		styleElement.textContent = PANEL_STYLES + OVERVIEW_STYLES;
 
 		const panel = createPanel();
 		const windowElement = panel.element;
+		const fileInfoClient = createFileInfoClient(server);
 
 		const initialPlacement = getInitialToolbarPlacement();
 		if (initialPlacement) {
 			windowElement.placement = initialPlacement;
 		}
-
-		canvas.append(styleElement, windowElement);
 
 		let isOpen = false;
 		let imagesSignature = '';
@@ -63,8 +67,124 @@ export default defineToolbarApp({
 		// Only image requests are cancellable; the listeners below live as long as the app.
 		let imageLoadController: AbortController | null = null;
 
+		// Shared by the Inspector thumbnails and the Image Overview.
+		let currentItems: readonly ImageItem[] = [];
+		const imageStates = new Map<number, ImageLoadState>();
+		// Browser-reported sizes survive reopening because cached images produce no new entries.
+		const resourceSizes = new Map<string, number>();
+		// Public file information reported by the dev server, by resource key.
+		const publicFileInfo = new Map<string, PublicFileInfo>();
+		let fileInfoController: AbortController | null = null;
+		let fileInfoPending = false;
+		let overviewUpdateQueued = false;
+
+		const overview = createImageOverview({
+			fallbackFocus: windowElement,
+			onClose: () => {
+				fileInfoController?.abort();
+				fileInfoController = null;
+				fileInfoPending = false;
+			},
+		});
+
+		canvas.append(styleElement, windowElement, overview.element);
+
+		const buildOverviewModel = (): OverviewModel => {
+			const fileInfo = new Map<string, ResourceFileInfo>();
+			for (const item of currentItems) {
+				if (item.source.href === null) {
+					continue;
+				}
+				const key = resourceKey(item.source.href);
+				const publicInfo = publicFileInfo.get(key);
+				const browserSize = resourceSizes.get(key);
+				if (publicInfo) {
+					fileInfo.set(key, { size: publicInfo.size, modified: publicInfo.modified });
+				} else if (browserSize !== undefined) {
+					fileInfo.set(key, { size: browserSize, modified: null });
+				}
+			}
+
+			return {
+				pageUrl: window.location.href,
+				pageOrigin: window.location.origin,
+				images: currentItems,
+				states: imageStates,
+				fileInfo,
+				fileInfoPending,
+			};
+		};
+
+		const updateOverview = (): void => {
+			if (overview.isOpen()) {
+				overview.update(buildOverviewModel());
+			}
+		};
+
+		// Image results can arrive in bursts; one render per microtask is enough.
+		const scheduleOverviewUpdate = (): void => {
+			if (overviewUpdateQueued) {
+				return;
+			}
+			overviewUpdateQueued = true;
+			queueMicrotask(() => {
+				overviewUpdateQueued = false;
+				updateOverview();
+			});
+		};
+
+		// Only same-origin URLs are ever sent to the dev server, as pathnames.
+		const requestFileInfo = (): void => {
+			fileInfoController?.abort();
+			const controller = new AbortController();
+			fileInfoController = controller;
+
+			const pathByKey = new Map<string, string>();
+			for (const item of currentItems) {
+				if (item.source.href === null) {
+					continue;
+				}
+				const url = new URL(item.source.href);
+				if (url.origin === window.location.origin && url.protocol !== 'data:') {
+					pathByKey.set(resourceKey(item.source.href), url.pathname);
+				}
+			}
+
+			const paths = [...new Set(pathByKey.values())];
+			if (paths.length === 0) {
+				publicFileInfo.clear();
+				fileInfoPending = false;
+				return;
+			}
+
+			fileInfoPending = true;
+			void fileInfoClient.request(paths, controller.signal).then((results) => {
+				if (controller.signal.aborted) {
+					return;
+				}
+				publicFileInfo.clear();
+				for (const [key, path] of pathByKey) {
+					const info = results.get(path);
+					if (info) {
+						publicFileInfo.set(key, info);
+					}
+				}
+				fileInfoPending = false;
+				updateOverview();
+			});
+		};
+
 		panel.setPageUrl(window.location.href);
 		panel.setSiteConfigured(Boolean(site));
+
+		panel.onImagesClick((button) => {
+			if (!isOpen) {
+				return;
+			}
+			overview.open(button);
+			requestFileInfo();
+			updateOverview();
+		});
 
 		const refresh = (force: boolean): void => {
 			window.clearTimeout(refreshTimer);
@@ -85,29 +205,51 @@ export default defineToolbarApp({
 				rawUrl: image.url,
 				source: describeImageSource(image.url, baseUri, pageUrl),
 			}));
+			currentItems = items;
 
 			// Unchanged image declarations keep their loaded thumbnails and trigger no requests.
 			const signature = JSON.stringify(
 				items.map((item) => [item.id, item.format, item.rootName, item.rawUrl, item.source.href]),
 			);
-			if (!force && signature === imagesSignature) {
+			if (force || signature !== imagesSignature) {
+				imagesSignature = signature;
+
+				imageLoadController?.abort();
+				const controller = new AbortController();
+				imageLoadController = controller;
+				imageStates.clear();
+
+				panel.setImages(items, presentFormats);
+				loadImages(
+					items.flatMap((item) =>
+						item.source.href ? [{ id: item.id, href: item.source.href }] : [],
+					),
+					(id, state) => {
+						imageStates.set(id, state);
+						panel.setImageState(id, state);
+						scheduleOverviewUpdate();
+					},
+					controller.signal,
+					(key, bytes) => {
+						if (resourceSizes.size >= MAX_CACHED_RESOURCE_SIZES) {
+							const oldest = resourceSizes.keys().next().value;
+							if (oldest !== undefined) {
+								resourceSizes.delete(oldest);
+							}
+						}
+						resourceSizes.set(resourceKey(key), bytes);
+						scheduleOverviewUpdate();
+					},
+				);
+			} else {
 				panel.setFormatPresence(presentFormats);
-				return;
 			}
-			imagesSignature = signature;
 
-			imageLoadController?.abort();
-			const controller = new AbortController();
-			imageLoadController = controller;
-
-			panel.setImages(items, presentFormats);
-			loadImages(
-				items.flatMap((item) =>
-					item.source.href ? [{ id: item.id, href: item.source.href }] : [],
-				),
-				(id, state) => panel.setImageState(id, state),
-				controller.signal,
-			);
+			// The open dialog follows navigation and development updates.
+			if (overview.isOpen()) {
+				requestFileInfo();
+				updateOverview();
+			}
 		};
 
 		const scheduleRefresh = (): void => {
@@ -120,6 +262,29 @@ export default defineToolbarApp({
 		};
 
 		const headObserver = new MutationObserver(scheduleRefresh);
+		const observeHead = (): void => {
+			headObserver.disconnect();
+			headObserver.observe(document.head, {
+				childList: true,
+				subtree: true,
+				attributes: true,
+				attributeFilter: ['content', 'property', 'name'],
+			});
+		};
+
+		const handleAfterSwap = (): void => {
+			if (!isOpen) {
+				return;
+			}
+			observeHead();
+			overview.ensureModal();
+			queueMicrotask(() => {
+				if (isOpen) {
+					overview.ensureModal();
+				}
+			});
+			scheduleRefresh();
+		};
 
 		const handleOutsideClick = (event: MouseEvent): void => {
 			const clickedInsideToolbar = event
@@ -141,14 +306,10 @@ export default defineToolbarApp({
 
 			if (state) {
 				refresh(true);
-				headObserver.observe(document.head, {
-					childList: true,
-					subtree: true,
-					attributes: true,
-					attributeFilter: ['content', 'property', 'name'],
-				});
+				observeHead();
 				document.addEventListener('click', handleOutsideClick, true);
 			} else {
+				overview.close({ restoreFocus: false });
 				headObserver.disconnect();
 				window.clearTimeout(refreshTimer);
 				imageLoadController?.abort();
@@ -161,7 +322,7 @@ export default defineToolbarApp({
 			windowElement.placement = placement;
 		});
 
-		document.addEventListener('astro:after-swap', scheduleRefresh);
+		document.addEventListener('astro:after-swap', handleAfterSwap);
 		document.addEventListener('astro:page-load', scheduleRefresh);
 	},
 });

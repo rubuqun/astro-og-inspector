@@ -26,3 +26,9 @@ export const FORMAT_LABELS = {
 	og: 'Open Graph',
 	twitter: 'X / Twitter',
 } as const;
+
+export const FILE_INFO_REQUEST_EVENT = `${PACKAGE_NAME}:file-info`;
+export const FILE_INFO_RESULT_EVENT = `${PACKAGE_NAME}:file-info-result`;
+export const FILE_INFO_MAX_PATHS = 64;
+export const FILE_INFO_MAX_PATH_LENGTH = 2048;
+export const FILE_INFO_TIMEOUT_MS = 3000;

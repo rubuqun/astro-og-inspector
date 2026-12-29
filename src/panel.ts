@@ -30,6 +30,8 @@ export interface Panel {
 	/** Updates placeholder states when format presence changes without touching loaded thumbnails. */
 	setFormatPresence(presentFormats: ReadonlySet<MetadataFormat>): void;
 	setImageState(id: number, state: ImageLoadState): void;
+	/** Registers the handler for the Images button; it receives the button for focus restoration. */
+	onImagesClick(handler: (button: HTMLButtonElement) => void): void;
 }
 
 interface CellRefs {
@@ -147,6 +149,9 @@ export function createPanel(): Panel {
 		createIconButton('Sponsor on GitHub', HEART_ICON, 'sponsor'),
 	);
 	footerElement.append(countElement, actionsElement);
+
+	let imagesClickHandler: ((button: HTMLButtonElement) => void) | null = null;
+	imagesButton.addEventListener('click', () => imagesClickHandler?.(imagesButton));
 
 	const tooltipElement = createElement('div', 'og-tooltip');
 	tooltipElement.id = TOOLTIP_ID;
@@ -584,5 +589,8 @@ export function createPanel(): Panel {
 		setImages,
 		setFormatPresence,
 		setImageState,
+		onImagesClick: (handler) => {
+			imagesClickHandler = handler;
+		},
 	};
 }
